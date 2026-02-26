@@ -75,6 +75,31 @@ python start.py --help
 - `--skip-dup`: 跳过全量抓取（用于去重/核查）
 - `--skip-fetch`: 跳过历史抓取（仅基于现有数据运行）
 
+## 模型优化更新
+
+本项目基于原生历史数据对建模流程进行了如下优化，侧重因果性与稳健性：
+
+- 特征工程
+  - 保留每个位置的滞后特征：lag1、lag2（仅用过去信息）。
+  - 新增滚动统计特征：5/10 期滚动均值与标准差，均在 t−1 上滚动，避免信息泄漏。[build_features](file:///Users/alsc/Desktop/code/TiyuCaipiao/src/lottery/modeling.py#L19-L37)
+- 训练策略
+  - 采用 ExtraTrees 回归作为基学习器（方差更小、对噪声更鲁棒）。
+  - 使用基于时间的 TimeSeriesSplit 做交叉验证，仅用过去窗口评估。
+  - 通过 RandomizedSearchCV 搜索树深度、特征数、叶节点约束等超参数，以 MAE 作为目标；每个位置单独训练 7 个子模型。[fit](file:///Users/alsc/Desktop/code/TiyuCaipiao/src/lottery/modeling.py#L40-L78)
+- 预测与输出
+  - 预测后按规则裁剪到合法取值范围：前区 1–35（取 5）、后区 1–12（取 2），并分别升序。[predict_last](file:///Users/alsc/Desktop/code/TiyuCaipiao/src/lottery/modeling.py#L81-L99)
+  - 输出方法名标记为 ExtraTreesTS，便于与历史结果区分；同时生成结构化 CSV 与可读文本。[save_outputs](file:///Users/alsc/Desktop/code/TiyuCaipiao/src/lottery/modeling.py#L102-L119)
+- 可复现性
+  - 统一设置 random_state=42；采用时间切分避免未来信息进入验证。
+
+运行示例：
+
+```bash
+python start.py --skip-fetch
+```
+
+产出文件位于 `pre_result/` 与 `order/` 目录。
+
 ## 注意事项
 
 - 抓取依赖官网页面更新，若短时未见最新期号，可能是官网延迟或网络限制，可稍后重试。
