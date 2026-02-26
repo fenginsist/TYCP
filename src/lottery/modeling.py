@@ -16,7 +16,7 @@ from .paths import (
 
 log = logging.getLogger(__name__)
 
-def build_features(df):
+def build_features(df, use_hot_cold=False):
     """
     基于历史开奖号码构造简单的滞后特征：
     - 每个号码分别引入 1 期与 2 期的滞后值
@@ -30,9 +30,45 @@ def build_features(df):
         x[f"roll10_mean_{i}"] = x[f"号码{i}"].shift(1).rolling(10, min_periods=5).mean()
         x[f"roll5_std_{i}"] = x[f"号码{i}"].shift(1).rolling(5, min_periods=3).std()
         x[f"roll10_std_{i}"] = x[f"号码{i}"].shift(1).rolling(10, min_periods=5).std()
+    if use_hot_cold:
+        front_cols = [f"号码{i}" for i in range(1, 6)]
+        back_cols = [f"号码{i}" for i in range(6, 8)]
+        windows = [20, 100]
+        n = len(x)
+        for i in range(1, 8):
+            for W in windows:
+                col = f"hotz{W}_lag1_{i}"
+                vals = []
+                for t in range(n):
+                    end = t
+                    start = max(0, end - W)
+                    if end <= start:
+                        vals.append(np.nan)
+                        continue
+                    if i <= 5:
+                        arr = x.loc[start:end - 1, front_cols].values
+                        domain = 35
+                    else:
+                        arr = x.loc[start:end - 1, back_cols].values
+                        domain = 12
+                    window_vals = arr.reshape(-1)
+                    if window_vals.size == 0:
+                        vals.append(np.nan)
+                        continue
+                    counts = np.bincount(window_vals.astype(int), minlength=domain + 1)[1:]
+                    mu = counts.mean()
+                    sd = counts.std()
+                    lv = x.loc[t, f"lag1_{i}"]
+                    if pd.isna(lv):
+                        vals.append(np.nan)
+                        continue
+                    idx = int(lv) - 1
+                    z = 0.0 if sd == 0 else (counts[idx] - mu) / sd
+                    vals.append(float(z))
+                x[col] = vals
     # 移除因滞后产生的缺失行，保持索引连续
     x = x.dropna().reset_index(drop=True)
-    feat_cols = [c for c in x.columns if c.startswith("lag") or c.startswith("roll")]
+    feat_cols = [c for c in x.columns if c.startswith("lag") or c.startswith("roll") or c.startswith("hotz")]
     log.info("特征构建完成：输入 %d 行 → 特征集 %d 行，特征数 %d", len(df), len(x), len(feat_cols))
     return x
 
@@ -119,14 +155,14 @@ def save_outputs(front, back):
     log.info("输出已保存：%s, %s, %s", PREDICTIONS_CSV, PREDICTIONS_TXT, ORDER_TXT)
 
 
-def run():
+def run(use_hot_cold=False):
     """
     读取紧凑数据 → 构建特征 → 训练模型 → 预测 → 保存输出
     """
     log.info("读取建模数据：%s", DRAWS_COMPACT_CSV)
     df = pd.read_csv(DRAWS_COMPACT_CSV)
-    x = build_features(df)
-    feats = [c for c in x.columns if c.startswith("lag") or c.startswith("roll")]
+    x = build_features(df, use_hot_cold=use_hot_cold)
+    feats = [c for c in x.columns if c.startswith("lag") or c.startswith("roll") or c.startswith("hotz")]
     X = x[feats].values
     ys = [x[f"号码{i}"].values for i in range(1, 8)]
     ms = fit(X, ys)

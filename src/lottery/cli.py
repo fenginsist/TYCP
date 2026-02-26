@@ -26,10 +26,17 @@ def main():
     p.add_argument("--combos", choices=["none", "sample", "full"], default="none", help="是否生成组合：none(默认)/sample/full")
     p.add_argument("--skip-dup", action="store_true", help="跳过全量抓取（用于去重/核查）")
     p.add_argument("--skip-fetch", action="store_true", help="跳过历史抓取（仅基于现有数据运行）")
+    p.add_argument("--hot-cold-feats", action="store_true", help="开启冷热号特征试验（默认关闭）")
     args = p.parse_args()
 
     ensure_dirs()
-    log.info("启动流程：combos=%s, skip_dup=%s, skip_fetch=%s", args.combos, args.skip_dup, args.skip_fetch)
+    log.info(
+        "启动流程：combos=%s, skip_dup=%s, skip_fetch=%s, hot_cold_feats=%s",
+        args.combos,
+        args.skip_dup,
+        args.skip_fetch,
+        args.hot_cold_feats,
+    )
 
     # 抓取与预处理
     if not args.skip_fetch:
@@ -57,7 +64,7 @@ def main():
 
     # 建模与推荐
     log.info("开始建模与预测")
-    modeling.run()
+    modeling.run(use_hot_cold=args.hot_cold_feats)
     log.info("生成基于统计的推荐")
     recommend.run()
     log.info("流程完成")

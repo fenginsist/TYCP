@@ -60,6 +60,10 @@ python start.py --help
   ```bash
   python start.py --skip-fetch
   ```
+- 开启冷热号特征试验（与现有数据结合示例）：
+  ```bash
+  python start.py --skip-fetch --hot-cold-feats
+  ```
 - 跳过去重核查抓取：
   ```bash
   python start.py --skip-dup
@@ -74,6 +78,7 @@ python start.py --help
 - `--combos`: 组合生成策略，`none`(默认) / `sample` / `full`
 - `--skip-dup`: 跳过全量抓取（用于去重/核查）
 - `--skip-fetch`: 跳过历史抓取（仅基于现有数据运行）
+- `--hot-cold-feats`: 开启冷热号特征试验（默认关闭；开启后加入窗口频次 z 分数等因果滚动特征）
 
 ## 模型优化更新
 
@@ -82,6 +87,7 @@ python start.py --help
 - 特征工程
   - 保留每个位置的滞后特征：lag1、lag2（仅用过去信息）。
   - 新增滚动统计特征：5/10 期滚动均值与标准差，均在 t−1 上滚动，避免信息泄漏。[build_features](file:///Users/alsc/Desktop/code/TiyuCaipiao/src/lottery/modeling.py#L19-L37)
+  - 可选冷热号特征试验（通过 `--hot-cold-feats` 开关）：基于窗口 W 的号码出现频次计算 z 分数，按前区(1–35)与后区(1–12)分域统计，仅使用 t−1 截止窗口。[build_features](file:///Users/alsc/Desktop/code/TiyuCaipiao/src/lottery/modeling.py#L19-L37)
 - 训练策略
   - 采用 ExtraTrees 回归作为基学习器（方差更小、对噪声更鲁棒）。
   - 使用基于时间的 TimeSeriesSplit 做交叉验证，仅用过去窗口评估。
@@ -96,6 +102,7 @@ python start.py --help
 
 ```bash
 python start.py --skip-fetch
+python start.py --skip-fetch --hot-cold-feats
 ```
 
 产出文件位于 `pre_result/` 与 `order/` 目录。
