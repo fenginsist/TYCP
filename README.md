@@ -9,13 +9,11 @@
   - `draws_compact.csv`：仅包含期号与开奖号码（时间正序）
   - `draws_with_date.csv`：包含期号、开奖号码与开奖日期（时间正序）
   - `all_history_data.csv`：全量抓取（用于去重/核查）
-  - `combinations_front_sample.csv` / `combinations_back_sample.csv`：组合样本
-  - `combinations_front_all.csv` / `combinations_back_all.csv`：全量组合（按需生成）
 - `pre_result/`：模型或推荐输出
-  - `predictions.csv` / `predictions.txt`：预测结果
-  - `recommendations.txt`：推荐组合
+  - `predictions.txt`：模型预测结果（单组，前区5+后区2）
+  - `recommendations.txt`：推荐组合（多组，默认3组）
 - `order/`：投注组合输出
-  - `order.txt`
+  - `order.txt`：投注格式输出（单行）
 - `src/lottery/`：核心业务代码
   - `paths.py`：统一路径与文件命名
   - `fetch.py`：抓取历史数据
@@ -86,3 +84,57 @@ python start.py --help
 
 - 路径相关报错：脚本均使用相对路径，请在项目根目录下运行。
 - 依赖安装失败：确保已激活虚拟环境并使用 `pip install -r requirements.txt`。
+
+## 产出文件说明
+
+以下文件为运行后的核心产物，分别用于不同的使用场景：
+
+- predictions.txt（模型预测）
+  - 生成来源：建模流程 [modeling.py](file:///Users/alsc/Desktop/code/TiyuCaipiao/src/lottery/modeling.py) 中的 save_outputs。
+  - 内容格式：两行文本（表头+数据）；数据行示例“10 12 16 19 30     04 11”（前区5个、后区2个）。
+  - 用途：由随机森林模型基于历史滞后特征预测的“下一期”建议号码。
+  - 更新时机：每次执行建模阶段都会覆盖生成。
+  - 结构化副本：同时生成 `pre_result/predictions.csv` 便于表格查看或后续自动处理。
+
+- recommendations.txt（统计推荐）
+  - 生成来源：统计流程 [recommend.py](file:///Users/alsc/Desktop/code/TiyuCaipiao/src/lottery/recommend.py) 中的 run。
+  - 内容格式：多行文本，每行一组“前区5个 + 后区2个”，默认生成3组。
+  - 用途：基于历史出现频次的轮转式推荐，偏稳定的统计参考。
+  - 更新时机：每次执行推荐阶段都会覆盖生成。
+
+- order/order.txt（投注格式）
+  - 生成来源：建模流程 [modeling.py](file:///Users/alsc/Desktop/code/TiyuCaipiao/src/lottery/modeling.py) 中的 save_outputs。
+  - 内容格式：单行“10 12 16 19 30 + 04 11”，适合直接用于线下投注参考。
+  - 用途：对 predictions.txt 的简化与规范化格式，强调直观可抄写。
+  - 更新时机：与 predictions.txt 同步。
+
+区别总结：
+- predictions.txt：模型输出，单组。
+- recommendations.txt：统计输出，多组。
+- order.txt：模型输出的投注格式版本，单行。
+
+## data 下 CSV 说明
+
+数据目录包含四个核心 CSV 文件，来源、生成链路与用途如下：
+
+- dlt_lottery_data.csv（常规历史）
+  - 生成来源：抓取流程 [fetch_history](file:///Users/alsc/Desktop/code/TiyuCaipiao/src/lottery/fetch.py#L36-L43)，区间 07003–99999。
+  - 字段：期号、号码1–号码7、奖池奖金、一等奖/二等奖信息、销售额、开奖日期。
+  - 主要用途：预处理的输入数据源，后续生成紧凑数据与带日期数据。
+
+- all_history_data.csv（全量历史，用于核查）
+  - 生成来源：抓取流程 [fetch_full_history](file:///Users/alsc/Desktop/code/TiyuCaipiao/src/lottery/fetch.py#L46-L53)，区间 07001–99999。
+  - 主要用途：用于历史核查/去重对比；不直接参与建模或推荐。
+  - 说明：在部分时段两个区间可能返回相同有效数据，因此看起来会与 dlt_lottery_data.csv 一致。
+
+- draws_compact.csv（紧凑数据）
+  - 生成来源：预处理流程 [build_compact_files](file:///Users/alsc/Desktop/code/TiyuCaipiao/src/lottery/preprocess.py#L5)。
+  - 生成方式：从 dlt_lottery_data.csv 取前8列（期号+开奖号码），按时间升序输出。
+  - 主要用途：建模阶段的直接输入（结构更简洁、便于特征构建）。
+
+- draws_with_date.csv（带日期数据）
+  - 生成来源：预处理流程 [build_compact_files](file:///Users/alsc/Desktop/code/TiyuCaipiao/src/lottery/preprocess.py#L5)。
+  - 生成方式：从 dlt_lottery_data.csv 保留期号、开奖号码与开奖日期，按时间升序输出。
+  - 主要用途：推荐阶段的统计分析与展示（依赖日期信息）。
+
+提示：组合相关 CSV（如 `combinations_front_sample.csv` 等）为“按需生成”的文件，只有在执行 `python start.py --combos sample|full` 时才会在 data/ 出现，因此默认看不到以避免混淆。
